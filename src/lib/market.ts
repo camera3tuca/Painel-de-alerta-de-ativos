@@ -23,6 +23,25 @@ export type Asset = {
   dividend?: { kind: string; amount: number; dataCom: string; pay: string };
 };
 
+export type QuotePatch = {
+  ticker: string;
+  price: number;
+  change: number;
+  currency: Currency;
+  name?: string;
+  closes?: number[];
+  sessionTimes?: number[];
+  time?: number;
+};
+
+export type IndexCard = { id: string; name: string; value: string; change: number };
+
+export type MarketStatus = {
+  state: "idle" | "loading" | "live" | "error";
+  fetchedAt: number | null;
+  asOf: number | null;
+};
+
 export const CATALOG: Asset[] = [
   { ticker: "XPBR31", name: "XP Inc.", klass: "BDRs", price: 97.52, change: 7.4, currency: "BRL" },
   { ticker: "AMD", name: "Advanced Micro Devices", klass: "Stocks", price: 424.54, change: 4.56, currency: "USD" },
@@ -63,18 +82,72 @@ export const CATALOG: Asset[] = [
 ];
 
 const BY_TICKER = new Map(CATALOG.map((asset) => [asset.ticker, asset]));
+const patches = new Map<string, QuotePatch>();
+let indexLive: IndexCard[] | null = null;
+let revision = 0;
+let marketStatus: MarketStatus = { state: "idle", fetchedAt: null, asOf: null };
+const listeners = new Set<() => void>();
+
+function emit() {
+  revision += 1;
+  for (const listener of listeners) listener();
+}
+
+export function subscribeMarket(listener: () => void) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+export function getMarketRevision() {
+  return revision;
+}
+
+export function getMarketStatus(): MarketStatus {
+  return marketStatus;
+}
+
+export function markMarketLoading() {
+  if (marketStatus.state === "live") return;
+  marketStatus = { ...marketStatus, state: "loading" };
+  emit();
+}
+
+export function markMarketError() {
+  marketStatus = { ...marketStatus, state: patches.size > 0 ? "live" : "error" };
+  emit();
+}
+
+export function applyMarketData(input: { quotes: QuotePatch[]; indices: IndexCard[]; fetchedAt: number; asOf: number | null }) {
+  for (const quote of input.quotes) patches.set(quote.ticker, quote);
+  const merged = new Map<string, IndexCard>(INDICES.map((item) => [item.id, { ...item }]));
+  for (const item of indexLive ?? []) merged.set(item.id, item);
+  for (const item of input.indices) merged.set(item.id, item);
+  indexLive = INDICES.map((item) => merged.get(item.id) ?? { ...item });
+  const times = input.quotes.map((quote) => quote.time).filter((time): time is number => typeof time === "number");
+  const asOf = input.asOf ?? (times.length > 0 ? Math.min(...times) : marketStatus.asOf);
+  marketStatus = { state: "live", fetchedAt: input.fetchedAt, asOf };
+  emit();
+}
 
 export function resolveAsset(ticker: string): Asset {
-  return (
-    BY_TICKER.get(ticker) ?? {
-      ticker,
-      name: "Fora da base",
-      klass: "Outros",
-      price: 0,
-      change: 0,
-      currency: "BRL",
-    }
-  );
+  const symbol = ticker.trim().toUpperCase();
+  const base = BY_TICKER.get(symbol) ?? {
+    ticker: symbol,
+    name: "Fora da base",
+    klass: "Outros" as const,
+    price: 0,
+    change: 0,
+    currency: "BRL" as const,
+  };
+  const live = patches.get(symbol);
+  if (!live || !Number.isFinite(live.price)) return base;
+  return {
+    ...base,
+    price: live.price,
+    change: live.change,
+    currency: live.currency,
+    name: base.name === "Fora da base" && live.name ? live.name : base.name,
+  };
 }
 
 export function searchAssets(query: string) {
@@ -85,13 +158,17 @@ export function searchAssets(query: string) {
   ).slice(0, 8);
 }
 
-export const INDICES = [
+export const INDICES: readonly IndexCard[] = [
   { id: "ibov", name: "IBOV", value: "176.573", change: -0.13 },
   { id: "ifix", name: "IFIX", value: "3.664", change: 2.38 },
   { id: "spx", name: "S&P 500", value: "7.297", change: 1.6 },
   { id: "usd", name: "Dólar", value: "R$ 5,54", change: -3.51 },
   { id: "btc", name: "Bitcoin", value: "US$ 59,7 mil", change: -1.49 },
-] as const;
+];
+
+export function getIndices(): IndexCard[] {
+  return indexLive ?? INDICES.map((item) => ({ ...item }));
+}
 
 export function listChange(tickers: string[]) {
   if (tickers.length === 0) return 0;
@@ -100,6 +177,33 @@ export function listChange(tickers: string[]) {
 }
 
 export function weekSeries(tickers: string[]) {
+  const packs = tickers
+    .map((ticker) => patches.get(ticker))
+    .filter((patch): patch is QuotePatch => Boolean(patch?.closes && patch.closes.length >= 2));
+  if (packs.length > 0) {
+    const size = Math.min(5, ...packs.map((pack) => pack.closes!.length));
+    const times = (packs[0]?.sessionTimes ?? []).slice(-size);
+    const labels =
+      times.length === size
+        ? times.map((time, index) =>
+            index === times.length - 1
+              ? "Último"
+              : new Date(time)
+                  .toLocaleDateString("pt-BR", { weekday: "short", timeZone: "America/Sao_Paulo" })
+                  .replace(".", ""),
+          )
+        : ["1", "2", "3", "4", "Último"].slice(-size);
+    const values = Array.from({ length: size }, (_, index) => {
+      const returns = packs.map((pack) => {
+        const closes = pack.closes!.slice(-size);
+        const base = closes[0] || 1;
+        return ((closes[index]! - base) / base) * 100;
+      });
+      return returns.reduce((sum, value) => sum + value, 0) / returns.length;
+    });
+    return { labels, values };
+  }
+
   const end = listChange(tickers);
   const wobble = [-0.42, 0.18, -0.22, 0.51, -0.16, 0.08, 0];
   let acc = 0;

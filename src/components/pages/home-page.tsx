@@ -1,9 +1,10 @@
 import { Link } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Money, Pct, WeekChart } from "@/components/bits";
+import { MarketNote } from "@/components/market-note";
 import { WhatsAppThread } from "@/components/phone";
 import { buildBubbles } from "@/lib/feed";
-import { INDICES, listChange, resolveAsset, weekSeries } from "@/lib/market";
+import { getIndices, getMarketRevision, listChange, resolveAsset, subscribeMarket, weekSeries } from "@/lib/market";
 import { planById } from "@/lib/plans";
 import { usePulso } from "@/lib/store";
 
@@ -17,6 +18,7 @@ export function HomePage() {
   const chat = usePulso((state) => state.chat);
   const sendCommand = usePulso((state) => state.sendCommand);
   const openWa = usePulso((state) => state.openWa);
+  const revision = useSyncExternalStore(subscribeMarket, getMarketRevision, getMarketRevision);
   const [greet, setGreet] = useState("Olá");
 
   useEffect(() => {
@@ -26,7 +28,7 @@ export function HomePage() {
 
   const bubbles = useMemo(
     () => buildBubbles({ follows, prefs, plan, variationPct, name }),
-    [follows, prefs, plan, variationPct, name],
+    [follows, prefs, plan, variationPct, name, revision],
   );
   const assets = follows.map(resolveAsset);
   const change = listChange(follows);
@@ -50,9 +52,10 @@ export function HomePage() {
             <span className="font-mono text-faint">{whatsapp ?? "WhatsApp desconectado"}</span>
           </button>
         </header>
+        <MarketNote />
 
         <div className="no-scrollbar flex gap-2 overflow-x-auto">
-          {INDICES.map((item) => (
+          {getIndices().map((item) => (
             <div key={item.id} className="shrink-0 rounded-md border border-border bg-surface px-3 py-2">
               <p className="text-xs text-faint">{item.name}</p>
               <p className="font-mono text-sm">{item.value}</p>
@@ -90,7 +93,7 @@ export function HomePage() {
         <section className="overflow-hidden rounded-lg border border-border">
           <div className="flex items-center justify-between bg-surface-2 px-4 py-3">
             <h2 className="text-sm font-semibold">Quem mais se mexeu</h2>
-            <span className="text-xs text-faint">fechamento ilustrativo</span>
+            <span className="text-xs text-faint">variação no dia</span>
           </div>
           <ul>
             {ranked.slice(0, 6).map((asset) => (

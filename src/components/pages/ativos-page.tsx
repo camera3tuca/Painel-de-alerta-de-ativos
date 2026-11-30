@@ -1,10 +1,11 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { Lock, Plus, Search, Trash2 } from "lucide-react";
 import { Modal, Money, Pct } from "@/components/bits";
+import { MarketNote } from "@/components/market-note";
 import { cn } from "@/lib/cn";
 import { brl } from "@/lib/format";
-import { type AssetClass, resolveAsset, searchAssets } from "@/lib/market";
+import { type AssetClass, getMarketRevision, resolveAsset, searchAssets, subscribeMarket } from "@/lib/market";
 import { allows, planById } from "@/lib/plans";
 import { usePulso } from "@/lib/store";
 
@@ -24,13 +25,14 @@ export function AtivosPage() {
   const [targetDraft, setTargetDraft] = useState("");
   const cap = planById(plan).cap;
   const canTarget = allows(plan, "private");
+  const revision = useSyncExternalStore(subscribeMarket, getMarketRevision, getMarketRevision);
 
   const rows = useMemo(() => {
     return follows
       .map(resolveAsset)
       .filter((asset) => filter === "Todos" || asset.klass === filter)
       .sort((a, b) => b.change - a.change);
-  }, [follows, filter]);
+  }, [follows, filter, revision]);
 
   const suggestions = searchAssets(query).filter((asset) => !follows.includes(asset.ticker));
 
@@ -53,6 +55,7 @@ export function AtivosPage() {
         <div>
           <p className="text-xs uppercase tracking-widest text-faint">Acompanhamento</p>
           <h1 className="text-2xl font-semibold tracking-tight">Ativos</h1>
+          <MarketNote />
         </div>
         <p className="font-mono text-sm text-muted">
           {follows.length}/{cap}

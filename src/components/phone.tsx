@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { formatPct } from "@/lib/format";
-import { INDICES } from "@/lib/market";
+import { getIndices } from "@/lib/market";
 import type { Bubble } from "@/lib/feed";
 import { priceOf } from "@/lib/feed";
 import type { ChatLine } from "@/lib/store";
@@ -163,7 +163,7 @@ function Close({ bubble }: { bubble: Extract<Bubble, { kind: "close" }> }) {
       <div>
         <p className="text-xs font-semibold text-muted">Índices</p>
         <ul className="mt-1 space-y-0.5 font-mono text-xs">
-          {INDICES.map((item) => (
+          {getIndices().map((item) => (
             <li key={item.id} className="flex justify-between gap-3">
               <span>{item.name}</span>
               <span className={item.change >= 0 ? "text-up" : "text-down"}>

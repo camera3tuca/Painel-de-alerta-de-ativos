@@ -6,6 +6,7 @@ import { Logo } from "@/components/logo";
 import { Modal } from "@/components/bits";
 import { cn } from "@/lib/cn";
 import { planById } from "@/lib/plans";
+import { useMarketFeed } from "@/lib/quotes";
 import { usePulso } from "@/lib/store";
 
 const NAV = [
@@ -31,6 +32,7 @@ export function Shell() {
   const openWa = usePulso((state) => state.openWa);
   const closeWa = usePulso((state) => state.closeWa);
   const connectWhatsapp = usePulso((state) => state.connectWhatsapp);
+  useMarketFeed();
   const current = planById(plan);
 
   useEffect(() => {

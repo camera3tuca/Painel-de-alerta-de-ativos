@@ -1,5 +1,5 @@
 import { brl, formatPct, usd } from "@/lib/format";
-import { INDICES, listChange, resolveAsset, type Asset, type Currency } from "@/lib/market";
+import { getIndices, getMarketStatus, listChange, resolveAsset, type Asset, type Currency } from "@/lib/market";
 import { allows, planById, prefByKey, type PlanId, type PrefKey } from "@/lib/plans";
 
 export type Row = { ticker: string; change: number; price: number; currency: Currency };
@@ -10,6 +10,25 @@ export type Bubble =
   | { id: string; time: string; kind: "move"; asset: Asset }
   | { id: string; time: string; kind: "close"; date: string; rows: Row[] }
   | { id: string; time: string; kind: "note"; title: string; body: string };
+
+function marketWhen() {
+  return getMarketStatus().asOf;
+}
+
+function marketClock(fallback: string) {
+  const asOf = marketWhen();
+  if (!asOf) return fallback;
+  return new Date(asOf).toLocaleTimeString("pt-BR", {
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "America/Sao_Paulo",
+  });
+}
+
+function marketDate() {
+  const asOf = marketWhen();
+  return new Date(asOf ?? Date.now()).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
+}
 
 function money(asset: { price: number; currency: Currency }) {
   return asset.currency === "USD" ? usd(asset.price) : brl(asset.price);
@@ -44,7 +63,7 @@ export function buildBubbles(input: {
       .sort((a, b) => Math.abs(b.change) - Math.abs(a.change))
       .map((asset) => ({ ticker: asset.ticker, change: asset.change, price: asset.price, currency: asset.currency }));
     if (rows.length > 0) {
-      bubbles.push({ id: "batch", time: "16:48", kind: "batch", timeLabel: "agora", rows });
+      bubbles.push({ id: "batch", time: marketClock("16:48"), kind: "batch", timeLabel: "último negócio", rows });
     }
     const singles = [...assets]
       .filter((asset) => Math.abs(asset.change) >= input.variationPct && asset.price > 0)
@@ -70,7 +89,7 @@ export function buildBubbles(input: {
       .filter((asset) => asset.price > 0)
       .sort((a, b) => b.change - a.change)
       .map((asset) => ({ ticker: asset.ticker, change: asset.change, price: asset.price, currency: asset.currency }));
-    bubbles.push({ id: "close", time: "19:30", kind: "close", date: "27/11/2026", rows });
+    bubbles.push({ id: "close", time: marketClock("19:30"), kind: "close", date: marketDate(), rows });
   }
 
   if (on("dividends")) {
@@ -96,4 +115,4 @@ export function quoteLine(ticker: string) {
   return `${asset.ticker} (${asset.name}) ${side} ${formatPct(asset.change)}. Cotação atual: ${money(asset)}.`;
 }
 
-export { listChange, INDICES };
+export { listChange, getIndices };
