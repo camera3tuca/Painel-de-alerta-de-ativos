@@ -145,7 +145,7 @@ export function Shell() {
         onClose={closeWa}
         onConnect={(value) => {
           connectWhatsapp(value);
-          toast.success("WhatsApp conectado nesta demonstração");
+          toast.success("Número salvo. O envio real fica em Alertas.");
         }}
       />
       <Toaster theme="dark" position="top-center" />
@@ -183,7 +183,7 @@ function ConnectModal({
       {phone ? (
         <div className="space-y-4">
           <p className="text-sm text-muted">
-            A prévia usa <span className="font-mono text-fg">{phone}</span>. Nenhuma mensagem sai deste aparelho.
+            A prévia continua neste painel. O envio de verdade usa o token da API do WhatsApp, em Alertas.
           </p>
           <button
             type="button"

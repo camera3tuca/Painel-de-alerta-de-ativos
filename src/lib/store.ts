@@ -16,6 +16,8 @@ type PulsoState = {
   prefs: Record<PrefKey, boolean>;
   variationPct: number;
   whatsapp: string | null;
+  waToken: string;
+  waPhoneNumberId: string;
   chat: ChatLine[];
   gate: Gate;
   waOpen: boolean;
@@ -28,6 +30,8 @@ type PulsoState = {
   setVariationPct: (value: number) => void;
   connectWhatsapp: (phone: string) => void;
   disconnectWhatsapp: () => void;
+  setWaToken: (value: string) => void;
+  setWaPhoneNumberId: (value: string) => void;
   sendCommand: (text: string) => void;
   openGate: (title: string, body: string) => void;
   closeGate: () => void;
@@ -44,6 +48,8 @@ const initial = {
   prefs: { ...DEFAULT_PREFS },
   variationPct: 2,
   whatsapp: "+55 62 99975-5774" as string | null,
+  waToken: "",
+  waPhoneNumberId: "",
   chat: [] as ChatLine[],
   gate: null as Gate,
   waOpen: false,
@@ -132,6 +138,8 @@ export const usePulso = create<PulsoState>()(
       setVariationPct: (value) => set({ variationPct: value }),
       connectWhatsapp: (phone) => set({ whatsapp: phone, waOpen: false }),
       disconnectWhatsapp: () => set({ whatsapp: null }),
+      setWaToken: (value) => set({ waToken: value.trim().slice(0, 400) }),
+      setWaPhoneNumberId: (value) => set({ waPhoneNumberId: value.replace(/\D/g, "").slice(0, 20) }),
       sendCommand: (text) => {
         const time = nowTime();
         const reply = botReply(text, get());
@@ -153,6 +161,9 @@ export const usePulso = create<PulsoState>()(
           prefs: { ...DEFAULT_PREFS },
           follows: [...PORTFOLIO],
           targets: { XPBR31: 100 },
+          whatsapp: get().whatsapp,
+          waToken: get().waToken,
+          waPhoneNumberId: get().waPhoneNumberId,
           chat: [],
         }),
     }),
@@ -167,6 +178,8 @@ export const usePulso = create<PulsoState>()(
         prefs: state.prefs,
         variationPct: state.variationPct,
         whatsapp: state.whatsapp,
+        waToken: state.waToken,
+        waPhoneNumberId: state.waPhoneNumberId,
         chat: state.chat,
       }),
     },

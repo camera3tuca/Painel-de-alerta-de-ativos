@@ -1,7 +1,10 @@
+import { useState } from "react";
 import { toast } from "sonner";
 import { Lock } from "lucide-react";
+import { alertMessage } from "@/lib/feed";
 import { allows, planById, PREF_DEFS, type PrefKey } from "@/lib/plans";
 import { usePulso } from "@/lib/store";
+import { sendWhatsapp } from "@/lib/whatsapp";
 
 export function ConfigPage() {
   const prefs = usePulso((state) => state.prefs);
@@ -13,7 +16,14 @@ export function ConfigPage() {
   const setName = usePulso((state) => state.setName);
   const openGate = usePulso((state) => state.openGate);
   const resetDemo = usePulso((state) => state.resetDemo);
+  const whatsapp = usePulso((state) => state.whatsapp);
+  const waToken = usePulso((state) => state.waToken);
+  const setWaToken = usePulso((state) => state.setWaToken);
+  const waPhoneNumberId = usePulso((state) => state.waPhoneNumberId);
+  const setWaPhoneNumberId = usePulso((state) => state.setWaPhoneNumberId);
+  const follows = usePulso((state) => state.follows);
   const current = planById(plan);
+  const [sending, setSending] = useState(false);
 
   function toggle(key: PrefKey, min: (typeof PREF_DEFS)[number]["min"], label: string) {
     if (!allows(plan, min)) {
@@ -26,12 +36,40 @@ export function ConfigPage() {
     setPref(key, !prefs[key]);
   }
 
+  async function sendNow() {
+    if (!whatsapp) {
+      toast.error("Conecte o celular no botão do WhatsApp.");
+      return;
+    }
+    if (!waToken || !waPhoneNumberId) {
+      toast.error("Preencha o token e o Phone number ID.");
+      return;
+    }
+    setSending(true);
+    try {
+      const result = await sendWhatsapp({
+        data: {
+          phone: whatsapp,
+          token: waToken,
+          phoneNumberId: waPhoneNumberId,
+          text: alertMessage({ name, follows, variationPct }),
+        },
+      });
+      if (result.ok) toast.success("Mensagem aceita pelo WhatsApp.");
+      else toast.error(result.detail || "A API do WhatsApp recusou o envio.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Falha ao enviar.");
+    } finally {
+      setSending(false);
+    }
+  }
+
   return (
     <div className="mx-auto max-w-2xl space-y-5">
       <header>
         <p className="text-xs uppercase tracking-widest text-faint">O que chega na conversa</p>
         <h1 className="text-2xl font-semibold tracking-tight">Alertas</h1>
-        <p className="mt-1 text-sm text-muted">Plano atual: {current.name}. O gatilho de variação vale para o lote do WhatsApp.</p>
+        <p className="mt-1 text-sm text-muted">Plano atual: {current.name}. O envio real usa a API oficial do WhatsApp.</p>
       </header>
 
       <label className="block rounded-lg border border-border bg-surface p-4">
@@ -42,6 +80,46 @@ export function ConfigPage() {
           className="mt-2 h-11 w-full rounded-md border border-border bg-surface-2 px-3 text-sm outline-none focus:border-brand"
         />
       </label>
+
+      <section className="space-y-3 rounded-lg border border-border bg-surface p-4">
+        <div>
+          <h2 className="text-sm font-semibold">Envio real</h2>
+          <p className="mt-1 text-sm text-muted">
+            No painel da Meta, em WhatsApp → API Setup, copie o token temporário e o Phone number ID. Inclua{" "}
+            {whatsapp ?? "o seu celular"} como destinatário de teste. O alerta sai para esse número.
+          </p>
+        </div>
+        <label className="block text-sm">
+          <span className="mb-1.5 block text-muted">Phone number ID</span>
+          <input
+            value={waPhoneNumberId}
+            onChange={(event) => setWaPhoneNumberId(event.target.value)}
+            inputMode="numeric"
+            autoComplete="off"
+            placeholder="123456789012345"
+            className="h-11 w-full rounded-md border border-border bg-surface-2 px-3 font-mono text-sm outline-none focus:border-brand"
+          />
+        </label>
+        <label className="block text-sm">
+          <span className="mb-1.5 block text-muted">Token da API</span>
+          <input
+            value={waToken}
+            onChange={(event) => setWaToken(event.target.value)}
+            type="password"
+            autoComplete="off"
+            placeholder="EAA..."
+            className="h-11 w-full rounded-md border border-border bg-surface-2 px-3 font-mono text-sm outline-none focus:border-brand"
+          />
+        </label>
+        <button
+          type="button"
+          disabled={sending}
+          onClick={() => void sendNow()}
+          className="h-11 rounded-md bg-brand px-4 text-sm font-semibold text-brand-ink disabled:opacity-60"
+        >
+          {sending ? "Enviando…" : "Enviar alerta agora"}
+        </button>
+      </section>
 
       <section className="rounded-lg border border-border bg-surface p-4">
         <div className="flex items-center justify-between gap-3">

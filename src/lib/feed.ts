@@ -108,6 +108,20 @@ export function buildBubbles(input: {
   return bubbles;
 }
 
+export function alertMessage(input: { name: string; follows: string[]; variationPct: number }) {
+  const hot = input.follows
+    .map(resolveAsset)
+    .filter((asset) => asset.price > 0 && Math.abs(asset.change) >= input.variationPct)
+    .sort((a, b) => Math.abs(b.change) - Math.abs(a.change))
+    .slice(0, 8);
+  const head = `*Pulso* — ${input.name || "alerta"}`;
+  if (hot.length === 0) {
+    return `${head}\nNenhum ativo passou de ${input.variationPct.toLocaleString("pt-BR")}% no último negócio.`;
+  }
+  const lines = hot.map((asset) => `${asset.ticker} ${formatPct(asset.change)} · ${money(asset)}`);
+  return `${head}\nAlertas de variação\n${lines.join("\n")}`;
+}
+
 export function quoteLine(ticker: string) {
   const asset = resolveAsset(ticker);
   if (!asset.price) return `Não achei cotação para ${ticker}.`;
